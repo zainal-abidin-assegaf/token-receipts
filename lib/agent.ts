@@ -123,20 +123,27 @@ export async function runAgent(input: string, emit: Emit): Promise<Report> {
       facts.push(...exitFacts(address, PROBE_USD, buy, sell, decimals!, cgPrice, q));
       step("exit", exitLabel, "done", `${sell ? "Buy and sell routes found" : "Buy route found, no sell route"} (via ${q.symbol})`);
     };
-    try {
-      await attempt({ mint: USDC_MINT, symbol: "USDC", decimals: 6, usd: 1 });
-    } catch (e1) {
-      // Some routes refuse USDC as input; try SOL, priced by CoinGecko.
+    // Keyless Jupiter refuses USDC as input, so without a key go through SOL (priced by CoinGecko) first.
+    const viaSol = async () => {
+      const sp = (await cg(rec, "/simple/price?ids=solana&vs_currencies=usd", "/simple/price?ids=solana&vs_currencies=usd")) as { solana?: { usd?: number } };
+      const solUsd = sp.solana?.usd;
+      if (!solUsd) throw new SourceError(502, "No SOL price from CoinGecko");
+      await attempt({ mint: SOL_MINT, symbol: "SOL", decimals: 9, usd: solUsd });
+    };
+    const viaUsdc = () => attempt({ mint: USDC_MINT, symbol: "USDC", decimals: 6, usd: 1 });
+    const order = process.env.JUP_API_KEY ? [viaUsdc, viaSol] : [viaSol, viaUsdc];
+    let lastErr: unknown = null;
+    for (const tryRoute of order) {
       try {
-        const sp = (await cg(rec, "/simple/price?ids=solana&vs_currencies=usd", "/simple/price?ids=solana&vs_currencies=usd")) as { solana?: { usd?: number } };
-        const solUsd = sp.solana?.usd;
-        if (!solUsd) throw e1;
+        await tryRoute();
+        lastErr = null;
+        break;
+      } catch (e) {
+        lastErr = e;
         await sleep(1100);
-        await attempt({ mint: SOL_MINT, symbol: "SOL", decimals: 9, usd: solUsd });
-      } catch (e2) {
-        step("exit", exitLabel, "error", `${(e2 as Error).message}. Using the CoinGecko pool-depth estimate instead.`);
       }
     }
+    if (lastErr) step("exit", exitLabel, "error", `${(lastErr as Error).message}. Using the CoinGecko pool-depth estimate instead.`);
   }
 
   // 4. Plan follow-up research.
