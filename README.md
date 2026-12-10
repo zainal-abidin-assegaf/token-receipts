@@ -8,17 +8,19 @@ The AI is not allowed to type numbers. It can only refer to a fact by its id (fo
 
 Built for the **Long Tail hackathon (Superteam Earn × CoinGecko), AI Agents track**. Started from scratch on 10 Dec 2026.
 
-**Live app:** _add Vercel link_ · **Demo video:** _add link_
+**Live app:** https://token-receipts.vercel.app · **Demo video:** _add link_
 
-<!-- Screenshots: add 2-4 images of the live app with real data -->
-<!-- ![Memo with sourced figures](docs/screenshot-memo.png) -->
-<!-- ![Receipts table](docs/screenshot-receipts.png) -->
+Real results for JUP from the live app, 10 Dec 2026:
+
+![Memo where every figure links to its source](docs/memo.png)
+![Agent log: CoinGecko, Solana, Jupiter, then the AI picks follow-up tools](docs/agent-log.png)
+![Receipts table: each figure with its provider and API call](docs/receipts.png)
 
 ## What the agent does
 
 1. **Resolve** a ticker to a mint address (deepest matching Solana pool), or take the address as given.
 2. **Gather core data in parallel**: CoinGecko token market data and token info, plus the Solana mint account.
-3. **Exit test**: an estimate of the price drop from selling $1,000 / $10,000 into the deepest pool (from CoinGecko's pool reserve), then two real Jupiter quotes: $100 in (USDC, or SOL priced by CoinGecko `/simple/price` if USDC has no route), then that amount back out. This gives the real round-trip cost and compares Jupiter's price with CoinGecko's.
+3. **Exit test**: an estimate of the price drop from selling $1,000 / $10,000 into the deepest pool (from CoinGecko's pool reserve), then two real Jupiter quotes: $100 in (paid in SOL priced by CoinGecko `/simple/price`, or in USDC when a Jupiter API key is set), then that amount back out. This gives the real round-trip cost and compares Jupiter's price with CoinGecko's.
 4. **Plan**: the AI (Gemini) looks at the facts and flags so far and decides which extra tools to call: recent trades, 24h hourly price history, or top holders (paid CoinGecko plans).
 5. **Run** those tools, then re-run the risk rules on everything.
 6. **Write** the memo with fact references only, then **verify** it: unknown references and typed numbers are removed. If the draft cites too few facts or loses sentences, the agent sends the AI its own grounding report and asks for one revision.
