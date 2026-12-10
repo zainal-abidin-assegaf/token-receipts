@@ -1,10 +1,10 @@
 import "server-only";
-import { exitFacts, holderFacts, infoFacts, marketFacts, mintFacts, ohlcvFacts, tradeFacts, type TopPool } from "./facts";
+import { exitFacts, holderFacts, infoFacts, marketFacts, mintFacts, ohlcvFacts, sellImpactFacts, tradeFacts, type TopPool } from "./facts";
 import { formatFact } from "./format";
 import { LlmError, askJson, llmEnabled } from "./llm";
 import { checkSentence, groundDraft, templateDraft } from "./memo";
 import { VERDICT_TEXT, evaluate } from "./rules";
-import { Recorder, SourceError, USDC_MINT, cg, cgConfig, isAddress, jupQuote, rpc } from "./sources";
+import { Recorder, SOL_MINT, SourceError, USDC_MINT, cg, cgConfig, isAddress, jupQuote, rpc } from "./sources";
 import type { AgentEvent, Fact, Report, TokenIdentity } from "./types";
 
 type Emit = (e: AgentEvent) => void;
@@ -108,26 +108,34 @@ export async function runAgent(input: string, emit: Emit): Promise<Report> {
     }
   } else step("mint", "Solana: read the token's mint account", "error", String(mintRes.reason?.message));
 
-  // 3. Can you get out? Two Jupiter quotes: $100 USDC in, then everything back out.
+  // 3. Can you get out? Estimate from CoinGecko pool depth, then a real Jupiter test: $100 in, everything back out.
+  facts.push(...sellImpactFacts(topPool));
   const exitLabel = `Jupiter: quote a $${PROBE_USD} buy, then selling it back`;
-  if (address === USDC_MINT || decimals === null) {
-    step("exit", exitLabel, "skipped", address === USDC_MINT ? "Token is USDC" : "Decimals unknown");
+  if (address === USDC_MINT || address === SOL_MINT || decimals === null) {
+    step("exit", exitLabel, "skipped", address === USDC_MINT || address === SOL_MINT ? "Token is a base asset" : "Decimals unknown");
   } else {
     step("exit", exitLabel, "running");
-    try {
-      const buy = await jupQuote(rec, USDC_MINT, address, String(PROBE_USD * 1e6));
+    const attempt = async (q: { mint: string; symbol: string; decimals: number; usd: number }) => {
+      const amount = String(Math.round((PROBE_USD / q.usd) * 10 ** q.decimals));
+      const buy = await jupQuote(rec, q.mint, address, amount);
       await sleep(1100); // keyless Jupiter allows about one request per second
-      let sell = null;
+      const sell = await jupQuote(rec, address, q.mint, buy.outAmount).catch(() => null);
+      facts.push(...exitFacts(address, PROBE_USD, buy, sell, decimals!, cgPrice, q));
+      step("exit", exitLabel, "done", `${sell ? "Buy and sell routes found" : "Buy route found, no sell route"} (via ${q.symbol})`);
+    };
+    try {
+      await attempt({ mint: USDC_MINT, symbol: "USDC", decimals: 6, usd: 1 });
+    } catch (e1) {
+      // Some routes refuse USDC as input; try SOL, priced by CoinGecko.
       try {
-        sell = await jupQuote(rec, address, USDC_MINT, buy.outAmount);
-      } catch {
-        sell = null;
+        const sp = (await cg(rec, "/simple/price?ids=solana&vs_currencies=usd", "/simple/price?ids=solana&vs_currencies=usd")) as { solana?: { usd?: number } };
+        const solUsd = sp.solana?.usd;
+        if (!solUsd) throw e1;
+        await sleep(1100);
+        await attempt({ mint: SOL_MINT, symbol: "SOL", decimals: 9, usd: solUsd });
+      } catch (e2) {
+        step("exit", exitLabel, "error", `${(e2 as Error).message}. Using the CoinGecko pool-depth estimate instead.`);
       }
-      facts.push(...exitFacts(address, PROBE_USD, buy, sell, decimals, cgPrice));
-      step("exit", exitLabel, "done", sell ? "Buy and sell routes found" : "Buy route found, no sell route");
-    } catch (e) {
-      const st = e instanceof SourceError ? e.status : 0;
-      step("exit", exitLabel, "error", `${(e as Error).message} (status ${st || "network"})`);
     }
   }
 

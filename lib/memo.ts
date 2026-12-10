@@ -111,6 +111,7 @@ export function templateDraft(token: Pick<TokenIdentity, "name" | "symbol">, fac
   if (has.has("liquidity_usd") && has.has("volume_24h_usd")) p1.push(`It has {liquidity_usd} of liquidity and {volume_24h_usd} of volume in the last 24h.`);
   if (has.has("top_pool")) p1.push(`The deepest pool is {top_pool}.`);
   if (has.has("roundtrip_loss_pct")) p1.push(`A test buy and immediate sell of {exit_probe_usd} through Jupiter would lose {roundtrip_loss_pct}.`);
+  else if (has.has("est_sell_impact_1k_pct")) p1.push(`Based on the deepest pool's size, selling a thousand dollars' worth would move the price by roughly {est_sell_impact_1k_pct}.`);
   const p2: string[] = [];
   if (has.has("mint_authority") && has.has("freeze_authority")) p2.push(`On-chain, mint authority is {mint_authority} and freeze authority is {freeze_authority}.`);
   if (has.has("top10_holders_pct")) p2.push(`The top 10 wallets hold {top10_holders_pct} of supply.`);

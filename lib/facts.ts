@@ -204,9 +204,10 @@ export function exitFacts(
   sell: { outAmount: string } | null,
   decimals: number,
   cgPrice: number | null,
+  quote: { symbol: string; decimals: number; usd: number } = { symbol: "USDC", decimals: 6, usd: 1 },
 ): Fact[] {
   const out: Fact[] = [];
-  const base = { sourceUrl: links.jup(address), sourceApi: "Jupiter swap quote", provider: "Jupiter" as const };
+  const base = { sourceUrl: links.jup(address), sourceApi: `Jupiter swap quote (via ${quote.symbol})`, provider: "Jupiter" as const };
   const tokens = Number(buy.outAmount) / 10 ** decimals;
   push(out, { id: "exit_probe_usd", label: "Test trade size", value: probeUsd, kind: "usd", ...base });
   if (tokens > 0) {
@@ -218,9 +219,24 @@ export function exitFacts(
   const labels = [...new Set((buy.routePlan ?? []).map((r) => r.swapInfo?.label).filter(Boolean))];
   if (labels.length) push(out, { id: "route", label: "Jupiter route", value: labels.join(" → "), kind: "text", ...base });
   if (sell) {
-    const back = Number(sell.outAmount) / 1e6;
-    push(out, { id: "roundtrip_back_usd", label: "USDC back if you sell right away", value: back, kind: "usd", ...base });
+    const back = (Number(sell.outAmount) / 10 ** quote.decimals) * quote.usd;
+    push(out, { id: "roundtrip_back_usd", label: "Value back if you sell right away", value: back, kind: "usd", ...base });
     push(out, { id: "roundtrip_loss_pct", label: "Round-trip loss (buy then sell)", value: (1 - back / probeUsd) * 100, kind: "pct", ...base });
+  }
+  return out;
+}
+
+/**
+ * Rough price impact of selling into the deepest pool, from CoinGecko's pool reserve.
+ * Assumes a simple constant-product pool with half the reserve on each side, so it is labelled an estimate.
+ */
+export function sellImpactFacts(pool: TopPool | null): Fact[] {
+  const out: Fact[] = [];
+  if (!pool || !pool.reserveUsd || pool.reserveUsd <= 0) return out;
+  const half = pool.reserveUsd / 2;
+  const base = { sourceUrl: links.gtPool(pool.address), sourceApi: "CoinGecko pool reserve_in_usd, constant-product estimate (computed)" };
+  for (const [usd, id] of [[1_000, "est_sell_impact_1k_pct"], [10_000, "est_sell_impact_10k_pct"]] as const) {
+    push(out, { id, label: `Estimated price drop if you sell $${usd.toLocaleString("en-US")} into the deepest pool`, value: (usd / (half + usd)) * 100, kind: "pct", ...base });
   }
   return out;
 }

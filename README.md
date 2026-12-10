@@ -18,7 +18,7 @@ Built for the **Long Tail hackathon (Superteam Earn × CoinGecko), AI Agents tra
 
 1. **Resolve** a ticker to a mint address (deepest matching Solana pool), or take the address as given.
 2. **Gather core data in parallel**: CoinGecko token market data and token info, plus the Solana mint account.
-3. **Exit test**: two Jupiter quotes, $100 USDC → token, then that amount back → USDC. This gives the real round-trip cost and compares Jupiter's price with CoinGecko's.
+3. **Exit test**: an estimate of the price drop from selling $1,000 / $10,000 into the deepest pool (from CoinGecko's pool reserve), then two real Jupiter quotes: $100 in (USDC, or SOL priced by CoinGecko `/simple/price` if USDC has no route), then that amount back out. This gives the real round-trip cost and compares Jupiter's price with CoinGecko's.
 4. **Plan**: the AI (Gemini) looks at the facts and flags so far and decides which extra tools to call: recent trades, 24h hourly price history, or top holders (paid CoinGecko plans).
 5. **Run** those tools, then re-run the risk rules on everything.
 6. **Write** the memo with fact references only, then **verify** it: unknown references and typed numbers are removed. If the draft cites too few facts or loses sentences, the agent sends the AI its own grounding report and asks for one revision.

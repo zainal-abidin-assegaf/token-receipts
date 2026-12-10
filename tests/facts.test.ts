@@ -74,3 +74,16 @@ describe("rules", () => {
     expect(evaluate([]).verdict).toBe("not_enough_data");
   });
 });
+
+describe("pool depth estimate", () => {
+  it("estimates sell impact from the deepest pool's reserve", async () => {
+    const { sellImpactFacts } = await import("@/lib/facts");
+    const f = sellImpactFacts({ address: "p", name: "x", dex: null, reserveUsd: 20_000 });
+    expect(f.find((x) => x.id === "est_sell_impact_1k_pct")?.value).toBeCloseTo((1000 / 11000) * 100);
+    expect(evaluate(f).flags.map((x) => x.id)).toContain("impact_meh");
+  });
+  it("values the sell-back in USD when the test trade used SOL", () => {
+    const facts = exitFacts(F.MINT, 100, F.buyQuote, { outAmount: "500000000" }, 6, 0.01986, { symbol: "SOL", decimals: 9, usd: 196 });
+    expect(facts.find((x) => x.id === "roundtrip_back_usd")?.value).toBeCloseTo(98);
+  });
+});

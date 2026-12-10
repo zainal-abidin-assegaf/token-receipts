@@ -31,6 +31,11 @@ export function evaluate(facts: Fact[]): { flags: Flag[]; verdict: Verdict } {
     else if (loss > 5) add("exit_meh", "warn", "Noticeable cost to get in and out", ["roundtrip_loss_pct", "exit_probe_usd"]);
     else add("exit_ok", "good", "Jupiter found a cheap way in and out", ["roundtrip_loss_pct", "exit_probe_usd"]);
   }
+  if (loss === null) {
+    const imp = num("est_sell_impact_1k_pct");
+    if (imp !== null && imp > 25) add("impact_bad", "danger", "Selling even $1,000 would move the price a lot", ["est_sell_impact_1k_pct"]);
+    else if (imp !== null && imp > 5) add("impact_meh", "warn", "Selling $1,000 would noticeably move the price", ["est_sell_impact_1k_pct"]);
+  }
   const gap = num("price_gap_pct");
   if (gap !== null && Math.abs(gap) > 5) add("price_gap", "warn", "Jupiter price differs from CoinGecko market price", ["price_gap_pct", "jupiter_buy_price", "price_usd"]);
 
