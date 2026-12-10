@@ -41,3 +41,10 @@ describe("grounding", () => {
     expect(memo.grounding.figures).toBeGreaterThan(5);
   });
 });
+
+describe("units", () => {
+  it("removes a unit the AI repeats after a value", () => {
+    const memo = groundDraft({ headline: "Caution for WOJAK.", paragraphs: ["The pool is {top_pool_age_days} days old and fell {price_change_24h_pct}% while liquidity is ${liquidity_usd}."] }, facts, tok, "gemini")!;
+    expect(renderText(memo.paragraphs[0], facts)).toBe("The pool is 37 days old and fell -62.5% while liquidity is $845.0K.");
+  });
+});

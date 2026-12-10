@@ -49,11 +49,30 @@ function toPart(sentence: string): MemoPart {
   return { segments };
 }
 
+/** The filled-in value already carries its unit, so drop a duplicate unit the AI wrote around it. */
+function tidyUnits(part: MemoPart, kinds: Map<string, Fact["kind"]>): MemoPart {
+  const seg = part.segments.map((x) => ({ ...x }));
+  seg.forEach((x, i) => {
+    if (!("factId" in x)) return;
+    const k = kinds.get(x.factId);
+    const next = seg[i + 1];
+    const prev = seg[i - 1];
+    if (next && "text" in next) {
+      if (k === "days" || k === "hours") next.text = next.text.replace(/^\s*(days?|hours?|hrs?|h)\b/i, "");
+      if (k === "pct") next.text = next.text.replace(/^\s*(%|percent\b)/i, "");
+      if (k === "score") next.text = next.text.replace(/^\s*(\/|out of)\s*(one hundred|hundred)\b/i, "");
+    }
+    if (prev && "text" in prev && (k === "usd" || k === "price")) prev.text = prev.text.replace(/\$\s*$/, "");
+  });
+  return { segments: seg };
+}
+
 export function groundDraft(draft: Draft, facts: Fact[], token: Pick<TokenIdentity, "name" | "symbol">, writer: Memo["writer"], model?: string): Memo | null {
   const known = new Set(facts.map((f) => f.id));
   const grounding = { sentencesKept: 0, sentencesDropped: 0, dropped: [] as string[], figures: 0 };
   const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : typeof v === "string" ? [v] : []);
 
+  const kinds = new Map(facts.map((f) => [f.id, f.kind]));
   const filterBlock = (text: string): MemoPart | null => {
     const kept: string[] = [];
     for (const s of splitSentences(text)) {
@@ -67,7 +86,7 @@ export function groundDraft(draft: Draft, facts: Fact[], token: Pick<TokenIdenti
         grounding.dropped.push(`${s} (${c.reason})`);
       }
     }
-    return kept.length ? toPart(kept.join(" ")) : null;
+    return kept.length ? tidyUnits(toPart(kept.join(" ")), kinds) : null;
   };
 
   const headline = strings(draft.headline)[0];

@@ -200,13 +200,13 @@ export function mintFacts(address: string, result: unknown): { facts: Fact[]; de
 export function exitFacts(
   address: string,
   probeUsd: number,
-  buy: { outAmount: string; priceImpactPct?: string; routePlan?: { swapInfo?: { label?: string } }[] },
-  sell: { outAmount: string; priceImpactPct?: string } | null,
+  buy: { outAmount: string; routePlan?: { swapInfo?: { label?: string } }[] },
+  sell: { outAmount: string } | null,
   decimals: number,
   cgPrice: number | null,
 ): Fact[] {
   const out: Fact[] = [];
-  const base = { sourceUrl: links.jup(address), sourceApi: "Jupiter GET /swap/v1/quote", provider: "Jupiter" as const };
+  const base = { sourceUrl: links.jup(address), sourceApi: "Jupiter swap quote", provider: "Jupiter" as const };
   const tokens = Number(buy.outAmount) / 10 ** decimals;
   push(out, { id: "exit_probe_usd", label: "Test trade size", value: probeUsd, kind: "usd", ...base });
   if (tokens > 0) {

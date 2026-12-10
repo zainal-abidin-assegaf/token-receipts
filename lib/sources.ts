@@ -90,23 +90,29 @@ export function jupBase() {
   return process.env.JUP_BASE_URL_OVERRIDE || "https://api.jup.ag";
 }
 
-export async function jupQuote(
-  rec: Recorder,
-  inputMint: string,
-  outputMint: string,
-  amount: string,
-): Promise<{ outAmount: string; priceImpactPct: string; routePlan?: { swapInfo?: { label?: string } }[] }> {
+export interface JupQuote {
+  outAmount: string;
+  routePlan?: { swapInfo?: { label?: string } }[];
+}
+
+/**
+ * Quote only (no transaction). With JUP_API_KEY: Swap API v2 GET /swap/v2/order without a taker.
+ * Without a key: legacy keyless GET /swap/v1/quote.
+ */
+export async function jupQuote(rec: Recorder, inputMint: string, outputMint: string, amount: string): Promise<JupQuote> {
+  const key = process.env.JUP_API_KEY;
   const qs = new URLSearchParams({ inputMint, outputMint, amount, slippageBps: "300" });
   const headers: Record<string, string> = { accept: "application/json" };
-  if (process.env.JUP_API_KEY) headers["x-api-key"] = process.env.JUP_API_KEY;
-  const api = "Jupiter GET /swap/v1/quote";
-  const [res, ms] = await timed(() => fetch(`${jupBase()}/swap/v1/quote?${qs}`, { headers, cache: "no-store" }));
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    rec.record({ provider: "Jupiter", api, ok: false, status: res.status, ms, error: body.slice(0, 200) });
-    throw new SourceError(res.status, `Jupiter ${res.status}`);
+  if (key) headers["x-api-key"] = key;
+  const path = key ? "/swap/v2/order" : "/swap/v1/quote";
+  const api = `Jupiter GET ${path}`;
+  const [res, ms] = await timed(() => fetch(`${jupBase()}${path}?${qs}`, { headers, cache: "no-store", signal: AbortSignal.timeout(15_000) }));
+  const json = (await res.json().catch(() => null)) as (JupQuote & { error?: string; errorCode?: unknown; errorMessage?: string }) | null;
+  if (!res.ok || !json || !json.outAmount || json.outAmount === "0") {
+    const msg = json?.error || json?.errorMessage || `HTTP ${res.status}`;
+    rec.record({ provider: "Jupiter", api, ok: false, status: res.status, ms, error: String(msg).slice(0, 200), json: json ?? undefined });
+    throw new SourceError(res.ok ? 404 : res.status, `Jupiter: ${String(msg).slice(0, 120)}`);
   }
-  const json = await res.json();
   rec.record({ provider: "Jupiter", api, ok: true, status: res.status, ms, json });
   return json;
 }

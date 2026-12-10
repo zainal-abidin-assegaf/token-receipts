@@ -21,7 +21,7 @@ Built for the **Long Tail hackathon (Superteam Earn × CoinGecko), AI Agents tra
 3. **Exit test**: two Jupiter quotes, $100 USDC → token, then that amount back → USDC. This gives the real round-trip cost and compares Jupiter's price with CoinGecko's.
 4. **Plan**: the AI (Gemini) looks at the facts and flags so far and decides which extra tools to call: recent trades, 24h hourly price history, or top holders (paid CoinGecko plans).
 5. **Run** those tools, then re-run the risk rules on everything.
-6. **Write** the memo with fact references only, then **verify** it: unknown references and typed numbers are removed.
+6. **Write** the memo with fact references only, then **verify** it: unknown references and typed numbers are removed. If the draft cites too few facts or loses sentences, the agent sends the AI its own grounding report and asks for one revision.
 
 Every step streams live to the "Agent log". The "Receipts" table lists every figure with its provider, API endpoint and a link to GeckoTerminal, Solscan or Jupiter. "Raw API responses" shows the JSON each call returned. "Copy memo with sources" copies the memo with numbered sources.
 
@@ -46,7 +46,7 @@ CoinGecko data drives the verdict rules (liquidity, trust score, concentration, 
 ## How Solana is used
 
 - **Mint account via Solana RPC** (`getAccountInfo`, jsonParsed): token program (SPL Token or Token-2022), whether the mint authority and freeze authority are still active, on-chain supply, and risky Token-2022 extensions (permanent delegate, transfer fees, transfer hooks, pausable, non-transferable, frozen default state). This is checked on-chain, independently of any API.
-- **Jupiter quotes** (Solana's DEX aggregator, `GET /swap/v1/quote`): a $100 test buy and immediate sell, to measure what it really costs to get in and out on Solana DEXes and whether Jupiter's price matches CoinGecko's.
+- **Jupiter quotes** (Solana's DEX aggregator, Swap API v2 `GET /swap/v2/order` without a taker, so it is a quote only and nothing is signed): a $100 test buy and immediate sell, to measure what it really costs to get in and out on Solana DEXes and whether Jupiter's price matches CoinGecko's.
 
 ## Run it yourself
 
@@ -65,6 +65,7 @@ Keys (all have free options):
 - `CG_API_KEY`: CoinGecko Demo key from https://www.coingecko.com/en/api (set `CG_API_PLAN=pro` for Analyst or paid keys)
 - `RPC_URL`: Solana mainnet RPC, e.g. a free Helius URL
 - `GEMINI_API_KEY`: free key from https://aistudio.google.com/apikey (optional)
+- `JUP_API_KEY`: free key from https://developers.jup.ag/portal for the Jupiter exit test (without it the app falls back to the legacy keyless quote endpoint, which may refuse quotes)
 
 Deploy: import the repo in Vercel and add the same environment variables.
 
@@ -100,7 +101,7 @@ GEMINI_API_KEY=test npm run dev
 - This is a research tool, not financial advice. "No red flags found" does not mean safe.
 - Ticker search can match copycat tokens; the app shows which address it picked.
 - CoinGecko's holder data and top-holders endpoint are in beta.
-- Keyless Jupiter is rate limited; if it is busy, the exit test is skipped and the log says so.
+- If Jupiter has no route or is busy, the exit test is skipped and the log shows Jupiter's reason.
 
 ## License
 

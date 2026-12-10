@@ -26,7 +26,7 @@ http
         return json(res, 404, { status: { error_message: "not found" } });
       }
       if (p === "/rpc") return json(res, 200, { jsonrpc: "2.0", id: 1, result: F.mintAccount() });
-      if (p === "/jup/swap/v1/quote") return json(res, 200, url.searchParams.get("inputMint") === F.buyQuote.inputMint ? F.buyQuote : F.sellQuote);
+      if (p === "/jup/swap/v1/quote" || p === "/jup/swap/v2/order") return json(res, 200, url.searchParams.get("inputMint") === F.buyQuote.inputMint ? F.buyQuote : F.sellQuote);
       if (p.startsWith("/gem/")) {
         const planner = body.includes("Tools you may call");
         const text = planner

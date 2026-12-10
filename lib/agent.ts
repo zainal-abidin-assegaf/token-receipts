@@ -127,7 +127,7 @@ export async function runAgent(input: string, emit: Emit): Promise<Report> {
       step("exit", exitLabel, "done", sell ? "Buy and sell routes found" : "Buy route found, no sell route");
     } catch (e) {
       const st = e instanceof SourceError ? e.status : 0;
-      step("exit", exitLabel, "error", st === 400 || st === 404 ? "Jupiter found no route" : `Jupiter unavailable (${st || "network"})`);
+      step("exit", exitLabel, "error", `${(e as Error).message} (status ${st || "network"})`);
     }
   }
 
@@ -190,16 +190,28 @@ export async function runAgent(input: string, emit: Emit): Promise<Report> {
   let memo = null;
   if (llmEnabled() && facts.length) {
     try {
-      const { json, model } = await askJson(
-        [
-          "You write short due-diligence memos about Solana tokens for ordinary buyers.",
-          "HARD RULE: never type a number, price, percentage or amount yourself. To mention any figure, write its fact id in curly braces, e.g. {liquidity_usd}. The app replaces it with the sourced value. Sentences with typed digits are deleted.",
-          "Use only the facts given. Do not guess. Do not give buy/sell advice; describe risks and what they mean.",
-          "Match the verdict you are given. Plain English, no hype.",
-        ].join("\n"),
-        `Token: ${identity.name} (${identity.symbol}), mint ${address}.\nVerdict (from rules, do not change it): ${VERDICT_TEXT[verdict]}.\nFlags:\n${flags.map((f) => `- ${f.severity}: ${f.title} [${f.factIds.join(", ")}]`).join("\n") || "- none"}\n\nFacts (id | label | value | source):\n${factSheet(facts)}\n\nReturn JSON: {"headline": "max 15 words, starts with the verdict", "paragraphs": ["2 short paragraphs, max 60 words each: market and exit; on-chain control and holders"], "watch": ["2 to 4 short bullet points: what to check or watch next"]}`,
-      );
-      memo = groundDraft(json as Record<string, unknown>, facts, identity, "gemini", model);
+      const system = [
+        "You write short due-diligence memos about Solana tokens for ordinary buyers.",
+        "HARD RULE: never type a number, price, percentage or amount yourself. To mention any figure, write its fact id in curly braces, e.g. {liquidity_usd}. The app replaces it with the sourced value, which already includes its unit ($, %, days), so do not add units after it. Sentences with typed digits are deleted.",
+        "Be concrete: every paragraph must cite several facts by id. A memo without fact references is useless.",
+        "Use only the facts given. Do not guess. Do not give buy/sell advice; describe risks and what they mean.",
+        "Match the verdict you are given. Plain English, no hype.",
+      ].join("\n");
+      const prompt = `Token: ${identity.name} (${identity.symbol}), mint ${address}.\nVerdict (from rules, do not change it): ${VERDICT_TEXT[verdict]}.\nFlags:\n${flags.map((f) => `- ${f.severity}: ${f.title} [${f.factIds.join(", ")}]`).join("\n") || "- none"}\n\nFacts (id | label | value | source):\n${factSheet(facts)}\n\nReturn JSON: {"headline": "max 15 words, starts with the verdict", "paragraphs": ["2 short paragraphs, max 60 words each: market and exit; on-chain control and holders. Cite at least 3 facts in each."], "watch": ["2 to 4 short bullet points: what to check or watch next, each citing a fact"]}`;
+      const first = await askJson(system, prompt);
+      memo = groundDraft(first.json as Record<string, unknown>, facts, identity, "gemini", first.model);
+      // Self-check: if the draft cites too few facts or lost sentences, ask once more with feedback.
+      if (!memo || memo.grounding.figures < 5 || memo.grounding.sentencesDropped > 1) {
+        step("write", "Write the memo, then check every figure has a source", "running", "First draft was too vague or had unsourced numbers; asking the AI to revise");
+        const feedback = `\n\nYour previous draft cited ${memo?.grounding.figures ?? 0} facts and had ${memo?.grounding.sentencesDropped ?? "all"} sentence(s) removed${memo?.grounding.dropped.length ? ` (${memo.grounding.dropped.slice(0, 3).join(" | ")})` : ""}. Rewrite it: cite at least 6 different facts with {id}, and type no digits.`;
+        try {
+          const second = await askJson(system, prompt + feedback);
+          const m2 = groundDraft(second.json as Record<string, unknown>, facts, identity, "gemini", second.model);
+          if (m2 && (!memo || m2.grounding.figures - m2.grounding.sentencesDropped > memo.grounding.figures - memo.grounding.sentencesDropped)) memo = m2;
+        } catch {
+          // keep the first draft
+        }
+      }
     } catch (e) {
       step("write", "Write the memo, then check every figure has a source", "running", `AI writer unavailable, using template (${e instanceof LlmError ? e.message.slice(0, 80) : "error"})`);
     }
