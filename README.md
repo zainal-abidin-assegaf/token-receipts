@@ -8,7 +8,7 @@ The AI is not allowed to type numbers. It can only refer to a fact by its id (fo
 
 Built for the **Long Tail hackathon (Superteam Earn × CoinGecko), AI Agents track**. Started from scratch on 10 Dec 2026.
 
-**Live app:** https://token-receipts.vercel.app · **Demo video:** _add link_
+**Live app:** https://token-receipts.vercel.app · **Demo video:** https://www.loom.com/share/e72d825d9a4041e2aa7625ced5c8bd65
 
 Real results for JUP from the live app, 10 Dec 2026:
 
